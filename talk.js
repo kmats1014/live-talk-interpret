@@ -407,6 +407,7 @@ class BidirectionalTalkApp {
       emptyState: document.getElementById('emptyState'),
       emptyTitle: document.getElementById('emptyTitle'),
       emptyDesc: document.getElementById('emptyDesc'),
+      emptyStatusPill: document.getElementById('emptyStatusPill'),
       messagesList: document.getElementById('messagesList'),
       interimBubble: document.getElementById('interimBubble'),
       interimSpeakerBadge: document.getElementById('interimSpeakerBadge'),
@@ -561,6 +562,30 @@ class BidirectionalTalkApp {
     } else {
       this.el.activeContextBadge.hidden = true;
     }
+    this.updateEmptyStatusPill();
+  }
+
+  updateEmptyStatusPill() {
+    if (!this.el.emptyStatusPill) return;
+    const shortLabels = {
+      ja: '日本語',
+      en: 'English',
+      tl: 'Tagalog',
+      id: 'Indonesia',
+      pt: 'Português',
+      es: 'Español',
+    };
+    const myLabel = shortLabels[this.talkSettings.myLang] || this.talkSettings.myLang;
+    if (this.isGuest) {
+      this.el.emptyStatusPill.textContent = `${myLabel} · Live Room`;
+      return;
+    }
+    const partnerLabel = shortLabels[this.talkSettings.partnerLang] || this.talkSettings.partnerLang;
+    const toneLabels = { casual: '日常会話', polite: '丁寧', church: '教会・交わり' };
+    const extra = this.talkSettings.useGlossary
+      ? '教会辞書 ON'
+      : (toneLabels[this.talkSettings.tone] || '日常会話');
+    this.el.emptyStatusPill.textContent = `${myLabel} ⇄ ${partnerLabel} · ${extra}`;
   }
 
   configureInterpreter() {
@@ -926,6 +951,7 @@ class BidirectionalTalkApp {
       this.el.faceTextSenderSelect.options[0].textContent = shortLabels[myInfo.code] || myInfo.code;
       this.el.faceTextSenderSelect.options[1].textContent = shortLabels[partnerInfo.code] || partnerInfo.code;
     }
+    this.updateEmptyStatusPill();
     this.updateFacePartnerStage();
   }
 
