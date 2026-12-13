@@ -553,10 +553,10 @@ class BidirectionalTalkApp {
   updateContextBadge() {
     if (!this.el.activeContextBadge || this.isGuest) return;
     if (this.talkSettings.tone === 'church') {
-      this.el.activeContextBadge.textContent = '⛪ 教会';
+      this.el.activeContextBadge.textContent = '教会';
       this.el.activeContextBadge.hidden = false;
     } else if (this.talkSettings.useGlossary) {
-      this.el.activeContextBadge.textContent = '📖 辞書';
+      this.el.activeContextBadge.textContent = '辞書';
       this.el.activeContextBadge.hidden = false;
     } else {
       this.el.activeContextBadge.hidden = true;
@@ -572,22 +572,24 @@ class BidirectionalTalkApp {
     });
     const hasKey = this.interpreter.hasApiKey();
     if (this.el.apiModePill) {
-      this.el.apiModePill.textContent = hasKey ? '✨ Gemini' : 'Demo';
+      this.el.apiModePill.textContent = hasKey ? 'Gemini' : 'Demo';
       this.el.apiModePill.classList.toggle('is-live', hasKey);
       this.el.apiModePill.title = hasKey
         ? `Gemini API 有効 (${this.sharedSettings.model || 'gemini-3.5-flash-lite'})`
-        : 'APIキー未設定（デモモード）— 右上の⚙️から設定できます';
+        : 'APIキー未設定（デモモード）';
     }
   }
 
   applyLocaleUI() {
-    this.el.headerTitle.textContent = 'Voxio Talk';
+    this.el.headerTitle.textContent = 'Voxio';
     if (this.el.unifiedTextInput) {
       this.el.unifiedTextInput.placeholder = this.t('textPlaceholder');
     }
-    this.el.emptyTitle.textContent = this.talkSettings.myLang === 'ja' ? '下のマイクをタップして話す' : this.t('emptyTitle');
-    this.el.emptyDesc.textContent = this.isGuest ? this.t('emptyDescGuest') : this.t('emptyDescHost');
-    this.el.settingsDialogTitle.textContent = this.t('settingsTitle');
+    this.el.emptyTitle.textContent = this.talkSettings.myLang === 'ja' ? 'マイクを押して話す' : this.t('emptyTitle');
+    this.el.emptyDesc.textContent = this.talkSettings.myLang === 'ja'
+      ? 'リアルタイムで双方向に通訳されます'
+      : (this.isGuest ? this.t('emptyDescGuest') : this.t('emptyDescHost'));
+    this.el.settingsDialogTitle.textContent = this.t('settingsTitle').replace(/^⚙️\s*/, '');
     this.el.displayNameLabel.textContent = this.t('displayName');
     this.el.ttsEngineLabel.textContent = this.t('ttsEngine');
     this.el.themeLabel.textContent = this.t('theme');
@@ -888,14 +890,16 @@ class BidirectionalTalkApp {
   }
 
   setConnectionBadge(state, text) {
-    this.el.connStatusBadge.className = `status-dot-pill status-${state}`;
+    this.el.connStatusBadge.className = `status-dot status-${state}`;
     this.el.connStatusBadge.title = text;
     this.el.connStatusText.textContent = text;
   }
 
   updateAutoSpeakUI() {
     this.el.autoSpeakToggleBtn.setAttribute('aria-pressed', String(this.autoSpeak));
-    this.el.autoSpeakIcon.textContent = this.autoSpeak ? '🔊' : '🔇';
+    this.el.autoSpeakIcon.innerHTML = this.autoSpeak
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
     this.el.autoSpeakLabel.textContent = this.autoSpeak ? this.t('autoSpeakOn') : this.t('autoSpeakOff');
   }
 
@@ -919,8 +923,8 @@ class BidirectionalTalkApp {
       this.el.faceMicPartnerLabel.textContent = shortLabels[partnerInfo.code] || partnerInfo.nameEn;
     }
     if (this.el.faceTextSenderSelect) {
-      this.el.faceTextSenderSelect.options[0].textContent = `${myInfo.flag} ${shortLabels[myInfo.code] || myInfo.code}`;
-      this.el.faceTextSenderSelect.options[1].textContent = `${partnerInfo.flag} ${shortLabels[partnerInfo.code] || partnerInfo.code}`;
+      this.el.faceTextSenderSelect.options[0].textContent = shortLabels[myInfo.code] || myInfo.code;
+      this.el.faceTextSenderSelect.options[1].textContent = shortLabels[partnerInfo.code] || partnerInfo.code;
     }
     this.updateFacePartnerStage();
   }
@@ -1386,7 +1390,7 @@ class BidirectionalTalkApp {
         secondaryLang: partnerLang || msg.sourceLang,
         speakText: translated || msg.sourceText,
         speakLang: translated && partnerLang ? partnerLang : msg.sourceLang,
-        langTag: tgtInfo ? `${srcInfo.flag} → ${tgtInfo.flag}` : srcInfo.flag,
+        langTag: tgtInfo ? `${srcInfo.code.toUpperCase()} → ${tgtInfo.code.toUpperCase()}` : srcInfo.code.toUpperCase(),
       };
     }
 
@@ -1403,7 +1407,7 @@ class BidirectionalTalkApp {
       secondaryLang: msg.sourceLang,
       speakText: translatedToMe || msg.sourceText,
       speakLang: translatedToMe ? myLang : msg.sourceLang,
-      langTag: msg.sourceLang === myLang ? srcInfo.flag : `${srcInfo.flag} → ${myInfo.flag}`,
+      langTag: msg.sourceLang === myLang ? srcInfo.code.toUpperCase() : `${srcInfo.code.toUpperCase()} → ${myInfo.code.toUpperCase()}`,
     };
   }
 
@@ -1426,7 +1430,7 @@ class BidirectionalTalkApp {
           <div class="msg-secondary"></div>
         </div>
         <div class="msg-actions">
-          <button type="button" class="btn-bubble-action btn-speak-msg">🔊 <span class="speak-label"></span></button>
+          <button type="button" class="btn-bubble-action btn-speak-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span class="speak-label"></span></button>
         </div>
       `;
       row.querySelector('.btn-speak-msg').addEventListener('click', (e) => {
@@ -1537,7 +1541,7 @@ class BidirectionalTalkApp {
 
       if (interim.trim()) {
         this.el.interimBubble.hidden = false;
-        this.el.interimSpeakerBadge.textContent = `🎤 ${langInfo.flag}`;
+        this.el.interimSpeakerBadge.textContent = langInfo.code.toUpperCase();
         this.el.interimText.textContent = interim.trim();
         this.scrollToBottom();
       } else {

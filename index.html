@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Voxio Talk — 双方向リアルタイム通訳</title>
+  <title>Voxio Talk</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="stylesheet" href="./talk.css?v=3" />
+  <link rel="stylesheet" href="./talk.css?v=6" />
   <script src="./mqtt.min.js"></script>
   <script src="./qr-generator.js"></script>
   <script type="importmap">
@@ -17,183 +17,192 @@
   </script>
 </head>
 <body data-theme="light" data-role="host" data-talk-mode="face" data-split-flip="false">
-  <!-- ミニマルな1行トップバー（Google翻訳アプリ風） -->
-  <header class="gt-header">
-    <div class="gt-header-left">
-      <div class="gt-brand">
-        <img src="./favicon.svg" alt="Voxio" width="24" height="24" style="display: block; flex-shrink: 0;" />
-        <h1 class="gt-title" id="headerTitle">Voxio Talk</h1>
-        <span id="connStatusBadge" class="status-dot-pill status-connecting" title="接続状態">
+  <!-- ミニマルなトップナビゲーション -->
+  <header class="app-bar">
+    <div class="app-bar-left">
+      <div class="brand-lockup">
+        <img src="./favicon.svg" alt="Voxio" width="22" height="22" class="brand-mark" />
+        <h1 class="brand-name" id="headerTitle">Voxio</h1>
+        <span id="connStatusBadge" class="status-dot status-connecting" title="接続状態">
           <span class="dot"></span>
           <span id="connStatusText" class="sr-only">接続中</span>
         </span>
-        <span id="activeContextBadge" class="context-badge host-only" hidden>⛪ 教会</span>
-        <span id="e2eeBadge" class="e2ee-mini" title="エンドツーエンド暗号化有効" hidden>🔒</span>
+        <span id="activeContextBadge" class="meta-chip host-only" hidden>教会辞書</span>
+        <span id="e2eeBadge" class="lock-icon" title="エンドツーエンド暗号化有効" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </span>
       </div>
     </div>
 
-    <div class="gt-header-right">
-      <!-- モード切替（1端末対面 / 2端末ルーム） -->
-      <div class="gt-mode-pill host-only" role="tablist" aria-label="会話モード">
-        <button type="button" id="modeFaceBtn" class="gt-mode-btn is-active" role="tab" aria-selected="true" title="1台のスマホ/PCを置いて交互に話す">
-          🤝 対面
-        </button>
-        <button type="button" id="modeRoomBtn" class="gt-mode-btn" role="tab" aria-selected="false" title="QRコードで相手を招待して各自の端末で話す">
-          🌐 ルーム
-        </button>
+    <div class="app-bar-right">
+      <!-- モード切替セグメント -->
+      <div class="seg-control host-only" role="tablist" aria-label="会話モード">
+        <button type="button" id="modeFaceBtn" class="seg-btn is-active" role="tab" aria-selected="true">対面</button>
+        <button type="button" id="modeRoomBtn" class="seg-btn" role="tab" aria-selected="false">ルーム</button>
       </div>
 
-      <!-- 1端末対面時：相手側180°反転アイコン -->
-      <button type="button" id="flipSplitBtn" class="icon-btn face-only" aria-pressed="false" title="相手側を180°反転して向かい合って使う">
-        ⇅
+      <!-- 対面180°反転 -->
+      <button type="button" id="flipSplitBtn" class="icon-btn face-only" aria-pressed="false" title="相手側を180°反転">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/></svg>
       </button>
 
-      <!-- ルーム時：招待QRアイコン -->
-      <button type="button" id="openInviteBtn" class="icon-btn icon-btn-accent host-room-only" title="QRコード/URLで相手を招待">
-        📱<span id="peerCountBadge" class="mini-badge">0</span>
+      <!-- ルーム招待QR -->
+      <button type="button" id="openInviteBtn" class="icon-btn icon-btn-subtle host-room-only" title="QRコード・URLで招待">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3zm-4 3h2m5-7h-2"/></svg>
+        <span id="peerCountBadge" class="mini-badge">0</span>
       </button>
 
-      <!-- 自動読み上げトグル（デフォルトOFF・必要時のみ） -->
+      <!-- 自動読み上げトグル -->
       <button type="button" id="autoSpeakToggleBtn" class="icon-btn" aria-pressed="false" title="自動読み上げ ON/OFF">
-        <span id="autoSpeakIcon">🔇</span>
+        <span id="autoSpeakIcon" class="svg-slot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </span>
         <span id="autoSpeakLabel" class="sr-only">自動読上 OFF</span>
       </button>
 
-      <!-- 設定アイコン（トーン・教会用語集・APIキー・テーマ・ログ） -->
-      <button type="button" id="openSettingsBtn" class="icon-btn" title="設定（トーン・教会用語集・API・ログ）">
-        ⚙️
+      <!-- 設定 -->
+      <button type="button" id="openSettingsBtn" class="icon-btn" title="設定">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- 1端末対面・180°反転時の相手側エリア（上半分50%） -->
+  <!-- 1端末対面・180°反転時の相手側エリア -->
   <section id="facePartnerStage" class="face-partner-stage" aria-label="相手側の表示（180°反転）" hidden>
     <div class="face-stage-inner">
-      <div class="face-stage-meta" id="facePartnerMeta">🇺🇸 English</div>
-      <div class="face-stage-main" id="facePartnerMain">Tap the microphone to speak</div>
+      <div class="face-stage-meta" id="facePartnerMeta">English</div>
+      <div class="face-stage-main" id="facePartnerMain">Ready</div>
       <div class="face-stage-sub" id="facePartnerSub"></div>
     </div>
   </section>
 
-  <!-- メイン：広々とした会話・翻訳エリア -->
-  <main class="gt-main" id="talkMain">
+  <!-- メイン会話キャンバス -->
+  <main class="canvas" id="talkMain">
     <div id="emptyState" class="empty-state">
-      <div class="empty-hero" id="emptyTitle">下のマイクをタップして話す</div>
-      <p class="empty-sub" id="emptyDesc">
-        お互いの言語を選んで話すだけでリアルタイムに通訳されます。<br />
-        別々のスマホで話す時は右上の「🌐 ルーム」からQR招待できます。
-      </p>
+      <div class="empty-title" id="emptyTitle">マイクを押して話す</div>
+      <p class="empty-desc" id="emptyDesc">リアルタイムで双方向に通訳されます</p>
     </div>
 
     <div id="messagesList" class="messages-list" aria-live="polite"></div>
 
-    <!-- 音声認識中のライブプレビュー -->
+    <!-- 音声認識中のリアルタイムプレビュー -->
     <div id="interimBubble" class="interim-bubble" hidden>
-      <span class="interim-badge" id="interimSpeakerBadge">🎤</span>
+      <span class="interim-wave" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="interim-badge" id="interimSpeakerBadge">Listening</span>
       <span id="interimText"></span>
     </div>
   </main>
 
-  <!-- 下部 Google翻訳アプリ風コントロールドック -->
-  <footer class="gt-dock">
-    <!-- 折りたたみ式テキスト入力バー（⌨️ボタンで開閉） -->
+  <!-- 下部コントロールドック -->
+  <footer class="dock">
+    <!-- 折りたたみ式テキスト入力 -->
     <div id="textInputDrawer" class="text-drawer" hidden>
       <form id="unifiedTextForm" class="text-input-form">
-        <select id="faceTextSenderSelect" class="drawer-sender-select face-only" title="どちらの言語で入力するか">
-          <option value="self">🇯🇵 日本語</option>
-          <option value="partner">🇺🇸 English</option>
+        <select id="faceTextSenderSelect" class="drawer-sender-select face-only" aria-label="入力言語">
+          <option value="self">日本語</option>
+          <option value="partner">English</option>
         </select>
         <input
           type="text"
           id="unifiedTextInput"
           class="text-input"
-          placeholder="テキストを入力して通訳..."
+          placeholder="メッセージを入力..."
           autocomplete="off"
         />
-        <button type="submit" id="unifiedSendBtn" class="btn-send" title="送信">➤</button>
+        <button type="submit" id="unifiedSendBtn" class="btn-send" aria-label="送信">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
       </form>
     </div>
 
-    <!-- Google翻訳風の言語バー：[ 言語A ▾ ] ⇄ [ 言語B ▾ ] -->
-    <div class="gt-lang-bar">
-      <select id="myLangSelect" class="gt-lang-pill" aria-label="自分の言語">
-        <option value="ja">🇯🇵 日本語</option>
-        <option value="en">🇺🇸 English</option>
-        <option value="tl">🇵🇭 Tagalog</option>
-        <option value="id">🇮🇩 Indonesia</option>
-        <option value="pt">🇧🇷 Português</option>
-        <option value="es">🇪🇸 Español</option>
-      </select>
+    <!-- 言語選択バー -->
+    <div class="lang-bar">
+      <div class="lang-select-wrap">
+        <select id="myLangSelect" class="lang-select" aria-label="自分の言語">
+          <option value="ja">日本語</option>
+          <option value="en">English</option>
+          <option value="tl">Tagalog</option>
+          <option value="id">Indonesia</option>
+          <option value="pt">Português</option>
+          <option value="es">Español</option>
+        </select>
+        <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
 
-      <button type="button" id="swapLangBtn" class="gt-swap-btn host-only" title="左右の言語を入れ替え" aria-label="言語を入れ替え">
-        ⇄
+      <button type="button" id="swapLangBtn" class="swap-btn host-only" title="言語を入れ替え" aria-label="言語を入れ替え">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16l-4-4 4-4M3 12h18M17 8l4 4-4 4"/></svg>
       </button>
 
-      <select id="partnerLangSelect" class="gt-lang-pill host-only" aria-label="相手の言語">
-        <option value="en">🇺🇸 English</option>
-        <option value="ja">🇯🇵 日本語</option>
-        <option value="tl">🇵🇭 Tagalog</option>
-        <option value="id">🇮🇩 Indonesia</option>
-        <option value="pt">🇧🇷 Português</option>
-        <option value="es">🇪🇸 Español</option>
-      </select>
+      <div class="lang-select-wrap host-only">
+        <select id="partnerLangSelect" class="lang-select" aria-label="相手の言語">
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="tl">Tagalog</option>
+          <option value="id">Indonesia</option>
+          <option value="pt">Português</option>
+          <option value="es">Español</option>
+        </select>
+        <svg class="select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </div>
     </div>
 
-    <!-- 1端末対面モード：左右2つの丸いマイクボタン + 中央に⌨️ -->
-    <div id="faceControls" class="gt-mic-stage gt-mic-face">
+    <!-- 1端末対面モード：2つの丸型マイクボタン -->
+    <div id="faceControls" class="mic-stage">
       <div class="mic-slot">
-        <button type="button" id="faceMicSelfBtn" class="gt-mic-circle gt-mic-self" aria-pressed="false" aria-label="自分の言語で話す">
-          <span class="mic-svg">🎤</span>
+        <button type="button" id="faceMicSelfBtn" class="mic-circle mic-self" aria-pressed="false" aria-label="自分の言語で話す">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <span class="mic-caption" id="faceMicSelfLabel">日本語</span>
       </div>
 
       <div class="mic-center-slot">
-        <button type="button" id="toggleKeyboardFaceBtn" class="gt-sub-circle" aria-pressed="false" title="キーボードで入力">
-          ⌨️
+        <button type="button" id="toggleKeyboardFaceBtn" class="sub-circle" aria-pressed="false" title="キーボード入力">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
         </button>
       </div>
 
       <div class="mic-slot">
-        <button type="button" id="faceMicPartnerBtn" class="gt-mic-circle gt-mic-partner" aria-pressed="false" aria-label="相手の言語で話す">
-          <span class="mic-svg">🎤</span>
+        <button type="button" id="faceMicPartnerBtn" class="mic-circle mic-partner" aria-pressed="false" aria-label="相手の言語で話す">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <span class="mic-caption" id="faceMicPartnerLabel">English</span>
       </div>
     </div>
 
-    <!-- ルームモード（ホスト＆ゲスト）：中央に大きな丸いマイクボタン + ⌨️ -->
-    <div id="roomControls" class="gt-mic-stage gt-mic-room" hidden>
+    <!-- ルームモード：中央大型マイクボタン -->
+    <div id="roomControls" class="mic-stage" hidden>
       <div class="mic-center-slot">
-        <button type="button" id="toggleKeyboardRoomBtn" class="gt-sub-circle" aria-pressed="false" title="キーボードで入力">
-          ⌨️
+        <button type="button" id="toggleKeyboardRoomBtn" class="sub-circle" aria-pressed="false" title="キーボード入力">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
         </button>
       </div>
 
       <div class="mic-slot">
-        <button type="button" id="roomMicBtn" class="gt-mic-circle gt-mic-large gt-mic-self" aria-pressed="false" aria-label="タップして話す">
-          <span class="mic-svg">🎤</span>
+        <button type="button" id="roomMicBtn" class="mic-circle mic-large mic-partner" aria-pressed="false" aria-label="タップして話す">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <span class="mic-caption" id="roomMicLabel">タップして話す</span>
       </div>
 
       <div class="mic-center-slot">
-        <button type="button" id="quickInviteBtn" class="gt-sub-circle host-room-only" title="QRコードで招待">
-          📱
+        <button type="button" id="quickInviteBtn" class="sub-circle host-room-only" title="QRコードで招待">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm4 4h3v3h-3zm-4 3h2m5-7h-2"/></svg>
         </button>
       </div>
     </div>
   </footer>
 
-  <!-- 招待QR・URLモーダル（ホスト専用） -->
-  <dialog id="inviteDialog" class="talk-dialog">
+  <!-- 招待QR・URLモーダル -->
+  <dialog id="inviteDialog" class="sheet-dialog">
     <div class="dialog-header">
-      <h2>📱 相手を会話ルームに招待</h2>
-      <button type="button" class="btn-close-dialog" data-close-dialog="inviteDialog" aria-label="閉じる">✕</button>
+      <h2>会話ルームに招待</h2>
+      <button type="button" class="icon-btn" data-close-dialog="inviteDialog" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
     <div class="dialog-body">
       <p class="dialog-lead">
-        QRコードを読み取るかURLを送ると、相手は<strong>アプリ不要・APIキー不要</strong>でそのまま双方向会話に参加できます。
+        QRコードを読み取るかリンクを共有すると、相手はアプリ不要・APIキー不要でブラウザから参加できます。
       </p>
 
       <div class="invite-qr-wrap">
@@ -202,32 +211,32 @@
           <div class="invite-row">
             <span class="invite-label">相手の初期言語</span>
             <select id="inviteDefaultLangSelect" class="field-input">
-              <option value="en">🇺🇸 English</option>
-              <option value="tl">🇵🇭 Tagalog</option>
-              <option value="id">🇮🇩 Bahasa Indonesia</option>
-              <option value="pt">🇧🇷 Português (Brasil)</option>
-              <option value="es">🇪🇸 Español</option>
-              <option value="ja">🇯🇵 日本語</option>
+              <option value="en">English</option>
+              <option value="tl">Tagalog</option>
+              <option value="id">Bahasa Indonesia</option>
+              <option value="pt">Português (Brasil)</option>
+              <option value="es">Español</option>
+              <option value="ja">日本語</option>
             </select>
           </div>
           <div class="invite-row">
             <span class="invite-label">ルームID</span>
             <div class="room-id-row">
               <code id="inviteRoomIdCode">---</code>
-              <button type="button" id="regenRoomBtn" class="btn btn-outline btn-xs">🔄 再発行</button>
+              <button type="button" id="regenRoomBtn" class="btn btn-outline btn-xs">再発行</button>
             </div>
           </div>
-          <p class="e2ee-note">🔒 共有URLの暗号鍵（#key=...）により会話内容は暗号化されます。</p>
+          <p class="e2ee-note">共有URLの鍵により会話内容はエンドツーエンド暗号化されます。</p>
         </div>
       </div>
 
       <div class="url-copy-box">
         <input type="text" id="inviteUrlInput" class="url-input" readonly />
-        <button type="button" id="copyInviteUrlBtn" class="btn btn-primary">📋 コピー</button>
+        <button type="button" id="copyInviteUrlBtn" class="btn btn-primary">コピー</button>
       </div>
 
       <div class="participants-section">
-        <h3>👥 参加中のメンバー (<span id="dialogPeerCount">0</span>人)</h3>
+        <h3>参加メンバー (<span id="dialogPeerCount">0</span>)</h3>
         <ul id="participantsList" class="participants-list">
           <li class="participant-empty">まだ他の参加者はいません</li>
         </ul>
@@ -235,26 +244,27 @@
     </div>
   </dialog>
 
-  <!-- 設定モーダル（トーン・教会用語集・音声エンジン・APIキー・履歴） -->
-  <dialog id="settingsDialog" class="talk-dialog">
+  <!-- 設定モーダル -->
+  <dialog id="settingsDialog" class="sheet-dialog">
     <div class="dialog-header">
-      <h2 id="settingsDialogTitle">⚙️ 設定</h2>
-      <button type="button" class="btn-close-dialog" data-close-dialog="settingsDialog" aria-label="閉じる">✕</button>
+      <h2 id="settingsDialogTitle">設定</h2>
+      <button type="button" class="icon-btn" data-close-dialog="settingsDialog" aria-label="閉じる">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
     <div class="dialog-body">
-      <!-- ホスト専用：会話トーン＆教会用語集 -->
       <div class="setting-field host-only">
         <label for="toneSelect">会話トーン</label>
         <select id="toneSelect" class="field-input">
-          <option value="casual">💬 日常会話（フレンドリー）</option>
-          <option value="polite">💼 丁寧・ビジネス</option>
-          <option value="church">⛪ 教会・交わり</option>
+          <option value="casual">日常会話（フレンドリー）</option>
+          <option value="polite">丁寧・ビジネス</option>
+          <option value="church">教会・交わり</option>
         </select>
       </div>
 
       <label class="setting-check-row host-only">
         <input type="checkbox" id="useGlossaryCheck" />
-        <span>📖 教会用語集（辞書）を双方向翻訳に適用する</span>
+        <span>教会用語集（辞書）を双方向翻訳に適用する</span>
       </label>
 
       <div class="setting-field">
@@ -263,18 +273,18 @@
       </div>
 
       <div class="setting-field">
-        <label for="ttsEngineSelect" id="ttsEngineLabel">音声読み上げエンジン（🔊タップ / 自動読上時）</label>
+        <label for="ttsEngineSelect" id="ttsEngineLabel">音声読み上げエンジン</label>
         <select id="ttsEngineSelect" class="field-input">
-          <option value="browser">⚡ ブラウザ標準音声（最速・無料）</option>
-          <option value="gemini">✨ Gemini AI音声（高品質・ホストAPI使用）</option>
+          <option value="browser">ブラウザ標準音声（最速・無料）</option>
+          <option value="gemini">Gemini AI音声（自然・ホストAPI使用）</option>
         </select>
       </div>
 
       <div class="setting-field">
-        <label id="themeLabel">表示テーマ</label>
+        <label id="themeLabel">外観</label>
         <div class="inline-actions">
-          <button type="button" id="themeLightBtn" class="btn btn-outline">☀️ ライト</button>
-          <button type="button" id="themeDarkBtn" class="btn btn-outline">🌙 ダーク</button>
+          <button type="button" id="themeLightBtn" class="btn btn-outline">ライト</button>
+          <button type="button" id="themeDarkBtn" class="btn btn-outline">ダーク</button>
         </div>
       </div>
 
@@ -284,7 +294,7 @@
           <input type="password" id="talkApiKeyInput" class="field-input" placeholder="AIzaSy...（未設定時はデモ動作）" />
           <button type="button" id="saveTalkApiKeyBtn" class="btn btn-primary">保存</button>
         </div>
-        <p class="field-hint">同じブラウザで設定済みのAPIキー・用語集と自動共有されます。</p>
+        <p class="field-hint">同じブラウザの Voxio Live 設定・教会用語集と自動で共有されます。</p>
       </div>
 
       <hr class="dialog-divider" />
@@ -292,9 +302,9 @@
       <div class="setting-field">
         <label id="historyActionsLabel">会話ログ</label>
         <div class="inline-actions">
-          <button type="button" id="copyLogBtn" class="btn btn-outline">📋 コピー</button>
-          <button type="button" id="exportLogBtn" class="btn btn-outline">📥 .txt 保存</button>
-          <button type="button" id="clearLogBtn" class="btn btn-danger-outline">🗑 クリア</button>
+          <button type="button" id="copyLogBtn" class="btn btn-outline">コピー</button>
+          <button type="button" id="exportLogBtn" class="btn btn-outline">.txt 保存</button>
+          <button type="button" id="clearLogBtn" class="btn btn-danger-outline">履歴クリア</button>
         </div>
       </div>
     </div>
@@ -302,6 +312,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="./talk.js?v=5"></script>
+  <script type="module" src="./talk.js?v=6"></script>
 </body>
 </html>
