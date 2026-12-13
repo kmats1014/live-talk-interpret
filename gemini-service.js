@@ -106,6 +106,46 @@ export const SUPPORTED_LANGUAGES = {
     targetPlaceholder:
       'Press “同時通訳を開始” or type below. Terjemahan Bahasa Indonesia akan ditampilkan secara langsung di kotak ini...',
   },
+  pt: {
+    code: 'pt',
+    speechLang: 'pt-BR',
+    ttsLang: 'pt-BR',
+    flag: '🇧🇷',
+    nameJa: 'ポルトガル語',
+    nameEn: 'Portuguese (Brazil)',
+    sourceBoxTitle: '音声認識 書き起こし（ポルトガル語 / Português）',
+    targetBoxTitle: '同時通訳（ポルトガル語 / Português）',
+    copySourceLabel: '📋 ポルトガル語書き起こしコピー',
+    copyTargetLabel: '📋 ポルトガル語通訳コピー',
+    ttsLabel: '🔊 ポルトガル語読み上げ',
+    listeningHint: '音声認識中（ポルトガル語でお話しください / Fale em português）',
+    manualPlaceholder:
+      'マイクを使わずにポルトガル語を入力してEnterで即時通訳・追加できます (Ex: Queridos irmãos e irmãs, bem-vindos à nossa reunião...)',
+    sourcePlaceholder:
+      'マイクをONにしてポルトガル語で話し始めるか、下の入力欄から送信すると、音声認識したポルトガル語がリアルタイムに表示されます...',
+    targetPlaceholder:
+      'Press “同時通訳を開始” or type below. A tradução em português (Brasil) aparecerá aqui em tempo real...',
+  },
+  es: {
+    code: 'es',
+    speechLang: 'es-ES',
+    ttsLang: 'es-ES',
+    flag: '🇪🇸',
+    nameJa: 'スペイン語',
+    nameEn: 'Spanish (Español)',
+    sourceBoxTitle: '音声認識 書き起こし（スペイン語 / Español）',
+    targetBoxTitle: '同時通訳（スペイン語 / Español）',
+    copySourceLabel: '📋 スペイン語書き起こしコピー',
+    copyTargetLabel: '📋 スペイン語通訳コピー',
+    ttsLabel: '🔊 スペイン語読み上げ',
+    listeningHint: '音声認識中（スペイン語でお話しください / Hable en español）',
+    manualPlaceholder:
+      'マイクを使わずにスペイン語を入力してEnterで即時通訳・追加できます (Ej: Queridos hermanos y hermanas, bienvenidos a nuestra reunión...)',
+    sourcePlaceholder:
+      'マイクをONにしてスペイン語で話し始めるか、下の入力欄から送信すると、音声認識したスペイン語がリアルタイムに表示されます...',
+    targetPlaceholder:
+      'Press “同時通訳を開始” or type below. La traducción en español aparecerá aquí en tiempo real...',
+  },
 };
 
 export const SCENE_MODES = {
@@ -326,6 +366,12 @@ export class ChurchInterpreterService {
     } else if (this.targetLang === 'id') {
       targetStyleExtra =
         '\n3. Output in natural, reverent Indonesian (Bahasa Indonesia) appropriate for church sermons and prayers (e.g., Bapa Surgawi, Tuhan Yesus Kristus, Roh Kudus, perjanjian, hukum puasa, sakramen).';
+    } else if (this.targetLang === 'pt') {
+      targetStyleExtra =
+        '\n3. Output in natural, reverent Brazilian Portuguese (Português do Brasil) appropriate for church sermons and prayers (e.g., Pai Celestial, Senhor Jesus Cristo, Espírito Santo, convênio, lei do jejum, sacramento, ala, estaca).';
+    } else if (this.targetLang === 'es') {
+      targetStyleExtra =
+        '\n3. Output in natural, reverent Spanish (Español) appropriate for church sermons and prayers (e.g., Padre Celestial, Señor Jesucristo, Espíritu Santo, convenio, ley del ayuno, Santa Cena, barrio, estaca).';
     }
 
     return `${churchRole}
@@ -514,6 +560,12 @@ Rules:
     } else if (targetLang === 'id') {
       targetStyleExtra =
         '\n3. Output in natural, conversational Indonesian (Bahasa Indonesia) matching the requested tone.';
+    } else if (targetLang === 'pt') {
+      targetStyleExtra =
+        '\n3. Output in natural, conversational Brazilian Portuguese (Português do Brasil) matching the requested tone.';
+    } else if (targetLang === 'es') {
+      targetStyleExtra =
+        '\n3. Output in natural, conversational Spanish (Español) matching the requested tone.';
     }
 
     const roleDesc =
@@ -1271,39 +1323,49 @@ Rules:
     const tgtInfo = SUPPORTED_LANGUAGES[targetLangCode] || SUPPORTED_LANGUAGES.en;
     const patterns = [
       {
-        test: /おはようございます|good morning|magandang umaga|selamat pagi/i,
+        test: /おはようございます|good morning|magandang umaga|selamat pagi|bom dia|buenos d[ií]as/i,
         en: 'Good morning, everyone.',
         ja: '皆様、おはようございます。',
         tl: 'Magandang umaga po sa inyong lahat.',
         id: 'Selamat pagi semuanya.',
+        pt: 'Bom dia a todos.',
+        es: 'Buenos días a todos.',
       },
       {
-        test: /ようこそ|welcome|maligayang pagdating|selamat datang/i,
+        test: /ようこそ|welcome|maligayang pagdating|selamat datang|bem-vind|bienvenid/i,
         en: 'Welcome to our service today.',
         ja: '本日の礼拝へようこそお越しくださいました。',
         tl: 'Maligayang pagdating po sa ating pagsamba ngayon.',
         id: 'Selamat datang di kebaktian kita hari ini.',
+        pt: 'Sejam bem-vindos à nossa reunião hoje.',
+        es: 'Bienvenidos a nuestra reunión de hoy.',
       },
       {
-        test: /お祈り(いた)?します|祈りましょう|let us pray|manalangin tayo|mari kita berdoa/i,
+        test: /お祈り(いた)?します|祈りましょう|let us pray|manalangin tayo|mari kita berdoa|vamos orar|oremos/i,
         en: 'Let us pray together.',
         ja: '共にお祈りいたしましょう。',
         tl: 'Manalangin po tayo nang magkakasama.',
         id: 'Marilah kita berdoa bersama-sama.',
+        pt: 'Vamos orar juntos.',
+        es: 'Oremos juntos.',
       },
       {
-        test: /感謝(いた)?します|感謝します|thank you|we thank thee|nagpapasalamat|kami bersyukur/i,
+        test: /感謝(いた)?します|感謝します|thank you|we thank thee|nagpapasalamat|kami bersyukur|agradecemos/i,
         en: 'We give You our heartfelt thanks.',
         ja: '心から感謝いたします。',
         tl: 'Taos-puso po kaming nagpapasalamat sa Iyo.',
         id: 'Kami mengucapkan syukur dari lubuk hati kami.',
+        pt: 'Agradecemos a Ti de todo o coração.',
+        es: 'Te damos gracias de todo corazón.',
       },
       {
-        test: /アーメン|\bamen\b|\bamin\b/i,
+        test: /アーメン|\bamen\b|\bamin\b|\bam[eé]m\b|\bam[eé]n\b/i,
         en: 'Amen.',
         ja: 'アーメン。',
         tl: 'Amen.',
         id: 'Amin.',
+        pt: 'Amém.',
+        es: 'Amén.',
       },
     ];
 
