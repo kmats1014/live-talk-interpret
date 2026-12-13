@@ -581,7 +581,7 @@ class BidirectionalTalkApp {
   }
 
   applyLocaleUI() {
-    this.el.headerTitle.textContent = this.talkSettings.myLang === 'ja' ? '会話通訳' : 'Translate';
+    this.el.headerTitle.textContent = 'Voxio Talk';
     if (this.el.unifiedTextInput) {
       this.el.unifiedTextInput.placeholder = this.t('textPlaceholder');
     }

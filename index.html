@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Live Talk Interpret — 双方向リアルタイム通訳</title>
+  <title>Voxio Talk — 双方向リアルタイム通訳</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./talk.css?v=3" />
   <script src="./mqtt.min.js"></script>
   <script src="./qr-generator.js"></script>
@@ -20,11 +21,12 @@
   <header class="gt-header">
     <div class="gt-header-left">
       <div class="gt-brand">
+        <img src="./favicon.svg" alt="Voxio" width="24" height="24" style="display: block; flex-shrink: 0;" />
+        <h1 class="gt-title" id="headerTitle">Voxio Talk</h1>
         <span id="connStatusBadge" class="status-dot-pill status-connecting" title="接続状態">
           <span class="dot"></span>
           <span id="connStatusText" class="sr-only">接続中</span>
         </span>
-        <h1 class="gt-title" id="headerTitle">会話通訳</h1>
         <span id="activeContextBadge" class="context-badge host-only" hidden>⛪ 教会</span>
         <span id="e2eeBadge" class="e2ee-mini" title="エンドツーエンド暗号化有効" hidden>🔒</span>
       </div>
@@ -300,6 +302,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="./talk.js?v=4"></script>
+  <script type="module" src="./talk.js?v=5"></script>
 </body>
 </html>
