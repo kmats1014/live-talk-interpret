@@ -802,13 +802,10 @@ class BidirectionalTalkApp {
       }
     });
 
-    // 任意のタイミングで今すぐ通訳（マイクは止めずに継続）
+    // 任意のタイミングで今すぐ通訳（マイクは切らずにオフセットだけ進めて継続！）
     this.el.translateNowBtn?.addEventListener('click', () => {
       if (!this.lastInterimText) return;
       this.flushPendingInterim(this.listeningSide);
-      if (this.recognition) {
-        try { this.recognition.stop(); } catch {}
-      }
     });
 
     // 招待ダイアログ
@@ -1558,13 +1555,23 @@ class BidirectionalTalkApp {
   }
 
   /* ==========================================================================
-   * 音声認識 (Web Speech API) ＋ モバイルSafari/Android最適化 ＋ ハウリング防止
+   * 音声認識 (Web Speech API) ＋ 非切断連続リスニング（committedOffsets方式）
    * ======================================================================== */
   flushPendingInterim(side = null) {
     clearTimeout(this.interimCommitTimer);
     this.interimCommitTimer = null;
     const pending = (this.lastInterimText || '').trim();
     const targetSide = side || this.listeningSide || 'self';
+
+    // 送信した分を committedOffsets に記録して二重送信を防止（マイク自体は止めない！）
+    if (this.lastInterimMeta) {
+      for (const [idx, len] of this.lastInterimMeta.entries()) {
+        const prev = this.committedOffsets?.get(idx) || 0;
+        if (len > prev) this.committedOffsets.set(idx, len);
+      }
+      this.lastInterimMeta.clear();
+    }
+
     this.lastInterimText = '';
     if (this.el.interimBubble) this.el.interimBubble.hidden = true;
     if (pending) {
@@ -1586,88 +1593,122 @@ class BidirectionalTalkApp {
     this.isListening = true;
     this.listeningSide = side;
     this.consecutiveRecErrors = 0;
+    this.committedOffsets = new Map();
+    this.lastInterimMeta = new Map();
     this.updateMicButtonUI();
 
-    this._launchRecognitionInstance(side);
+    this._launchRecognitionInstance(side, true);
   }
 
-  _launchRecognitionInstance(side = 'self') {
+  _launchRecognitionInstance(side = 'self', fromUserGesture = false) {
     if (!this.continuousSessionActive) return;
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) return;
 
     clearTimeout(this.autoRestartTimer);
+    clearTimeout(this.startWatchdogTimer);
     this.autoRestartTimer = null;
+    this.startWatchdogTimer = null;
+
+    // 既存インスタンスのイベントを完全に切り離してから破棄（レースコンディション防止）
+    if (this.recognition) {
+      const old = this.recognition;
+      old.onresult = null;
+      old.onerror = null;
+      old.onend = null;
+      old.onstart = null;
+      try { old.abort(); } catch {}
+      this.recognition = null;
+    }
 
     const langCode =
       this.talkMode === 'face' && side === 'partner'
         ? this.talkSettings.partnerLang
         : this.talkSettings.myLang;
     const langInfo = SUPPORTED_LANGUAGES[langCode] || SUPPORTED_LANGUAGES.ja;
-    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '');
 
     const rec = new SpeechRec();
     rec.lang = langInfo.speechLang;
-    // モバイルでは1発話ごとに確実終了→自動再開ループでハンズフリー継続
-    rec.continuous = !isMobile;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
     this.recognition = rec;
+    this.committedOffsets = new Map();
+    this.lastInterimMeta = new Map();
     this.lastInterimText = '';
-    this.lastCommittedFinal = '';
+
+    let started = false;
+
+    rec.onstart = () => {
+      if (this.recognition !== rec) return;
+      started = true;
+      clearTimeout(this.startWatchdogTimer);
+      this.consecutiveRecErrors = 0;
+    };
 
     rec.onresult = (event) => {
+      if (this.recognition !== rec) return;
       if (this.isSpeaking) return; // ハウリング防止
+      started = true;
+      clearTimeout(this.startWatchdogTimer);
       this.consecutiveRecErrors = 0;
-      let interim = '';
-      let finalChunk = '';
 
-      const startIdx = isMobile ? 0 : event.resultIndex;
-      for (let i = startIdx; i < event.results.length; i++) {
-        const transcript = event.results[i][0]?.transcript || '';
-        if (event.results[i].isFinal) {
-          finalChunk += transcript;
+      let interimCombined = '';
+      const interimMeta = new Map();
+      const finalChunks = [];
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const fullTranscript = res[0]?.transcript || '';
+        const prevOffset = this.committedOffsets.get(i) || 0;
+        const remainder = fullTranscript.slice(prevOffset);
+
+        if (res.isFinal) {
+          this.committedOffsets.set(i, fullTranscript.length);
+          const cleanRem = remainder.trim();
+          if (cleanRem) finalChunks.push(cleanRem);
         } else {
-          interim += transcript;
+          const cleanRem = remainder.trim();
+          if (cleanRem) {
+            interimCombined += (interimCombined ? ' ' : '') + cleanRem;
+            interimMeta.set(i, fullTranscript.length);
+          }
         }
       }
 
-      const cleanInterim = interim.trim();
-      const cleanFinal = finalChunk.trim();
-
-      if (cleanFinal && cleanFinal !== this.lastCommittedFinal) {
-        this.lastCommittedFinal = cleanFinal;
-        this.lastInterimText = '';
+      if (finalChunks.length > 0) {
         clearTimeout(this.interimCommitTimer);
+        this.lastInterimText = '';
+        this.lastInterimMeta.clear();
         this.el.interimBubble.hidden = true;
-        this.handleUserInput(cleanFinal, side);
-        return;
+        this.handleUserInput(finalChunks.join(' '), side);
       }
 
-      if (cleanInterim) {
-        this.lastInterimText = cleanInterim;
+      if (interimCombined) {
+        this.lastInterimText = interimCombined;
+        this.lastInterimMeta = interimMeta;
         this.el.interimBubble.hidden = false;
         this.el.interimSpeakerBadge.textContent = side === 'auto' ? 'AUTO' : langInfo.code.toUpperCase();
-        this.el.interimText.textContent = cleanInterim;
+        this.el.interimText.textContent = interimCombined;
         this.scrollToBottom();
 
-        // 発話の区切り（1.5秒無音）で自動的に通訳へ回し、そのまま次の発話を継続待機
+        // 1.5秒無音で自動確定（rec.stop()は呼ばず、マイクを繋いだままオフセットだけ進める！）
         clearTimeout(this.interimCommitTimer);
         this.interimCommitTimer = setTimeout(() => {
-          if (this.lastInterimText) {
+          if (this.recognition === rec && this.lastInterimText) {
             this.flushPendingInterim(side);
-            if (this.recognition) {
-              try { this.recognition.stop(); } catch {}
-            }
           }
         }, 1500);
-      } else {
+      } else if (finalChunks.length === 0) {
+        this.lastInterimText = '';
+        this.lastInterimMeta.clear();
         this.el.interimBubble.hidden = true;
       }
     };
 
     rec.onerror = (err) => {
+      if (this.recognition !== rec) return;
       const code = err?.error || '';
       if (code === 'not-allowed' || code === 'service-not-allowed') {
         this.showToast('マイクの使用が許可されていません（ブラウザ設定をご確認ください）');
@@ -1676,7 +1717,7 @@ class BidirectionalTalkApp {
         this.showToast('マイクが検出できませんでした');
         this.stopSpeechRecognition(false);
       } else if (code === 'no-speech' || code === 'aborted') {
-        // 沈黙タイムアウトは正常なので継続ループに任せる
+        // 沈黙タイムアウトは onend 側の自動再開に任せる
       } else {
         this.consecutiveRecErrors = (this.consecutiveRecErrors || 0) + 1;
         if (this.consecutiveRecErrors >= 4) {
@@ -1687,16 +1728,19 @@ class BidirectionalTalkApp {
     };
 
     rec.onend = () => {
+      if (this.recognition !== rec) return;
+      clearTimeout(this.startWatchdogTimer);
+
       if (this.lastInterimText) {
         this.flushPendingInterim(side);
       }
-      // ハンズフリー継続中（かつ読み上げ一時停止でない）なら自動で再接続して待機を続ける
+
       if (this.continuousSessionActive && !this.pausedMicForSpeech) {
         this.autoRestartTimer = setTimeout(() => {
           if (this.continuousSessionActive && !this.pausedMicForSpeech && !this.isSpeaking) {
-            this._launchRecognitionInstance(side);
+            this._launchRecognitionInstance(side, false);
           }
-        }, 260);
+        }, 320);
       } else if (!this.pausedMicForSpeech) {
         this.isListening = false;
         this.el.interimBubble.hidden = true;
@@ -1706,14 +1750,18 @@ class BidirectionalTalkApp {
 
     try {
       rec.start();
-    } catch {
-      if (this.continuousSessionActive) {
-        this.autoRestartTimer = setTimeout(() => {
-          if (this.continuousSessionActive && !this.pausedMicForSpeech) {
-            this._launchRecognitionInstance(side);
+      // 自動再起動時にブラウザ側(iOS Safari等)で開始がブロックされた場合を検知し、無反応放置を防ぐ
+      if (!fromUserGesture) {
+        this.startWatchdogTimer = setTimeout(() => {
+          if (this.recognition === rec && !started && this.continuousSessionActive) {
+            this.stopSpeechRecognition(false);
+            this.showToast('もう一度マイクをタップして続けてください');
           }
-        }, 500);
+        }, 1800);
       }
+    } catch {
+      this.stopSpeechRecognition(false);
+      this.showToast('もう一度マイクをタップして続けてください');
     }
   }
 
@@ -1724,12 +1772,16 @@ class BidirectionalTalkApp {
     this.pausedMicForSpeech = false;
     this.resumeMicSide = null;
     clearTimeout(this.autoRestartTimer);
+    clearTimeout(this.startWatchdogTimer);
     this.autoRestartTimer = null;
+    this.startWatchdogTimer = null;
     if (this.recognition) {
-      try {
-        this.recognition.onend = null;
-        this.recognition.stop();
-      } catch {}
+      const old = this.recognition;
+      old.onresult = null;
+      old.onerror = null;
+      old.onend = null;
+      old.onstart = null;
+      try { old.stop(); } catch {}
       this.recognition = null;
     }
     if (commitPending && this.lastInterimText) {
@@ -1737,6 +1789,7 @@ class BidirectionalTalkApp {
     } else {
       clearTimeout(this.interimCommitTimer);
       this.lastInterimText = '';
+      this.lastInterimMeta?.clear?.();
     }
     this.el.interimBubble.hidden = true;
     this.updateMicButtonUI();
