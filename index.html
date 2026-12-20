@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Voxio Talk</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="stylesheet" href="./talk.css?v=9" />
+  <link rel="stylesheet" href="./talk.css?v=11" />
   <script src="./mqtt.min.js"></script>
   <script src="./qr-generator.js"></script>
   <script type="importmap">
@@ -308,6 +308,7 @@
           <input type="password" id="talkApiKeyInput" class="field-input" placeholder="AIzaSy...（未設定時はデモ動作）" />
           <button type="button" id="saveTalkApiKeyBtn" class="btn btn-primary">保存</button>
         </div>
+        <div id="apiKeySaveFeedback" class="save-feedback" hidden></div>
         <p class="field-hint">同じブラウザの Voxio Live 設定・教会用語集と自動で共有されます。</p>
       </div>
 
@@ -326,6 +327,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="./talk.js?v=10"></script>
+  <script type="module" src="./talk.js?v=11"></script>
 </body>
 </html>

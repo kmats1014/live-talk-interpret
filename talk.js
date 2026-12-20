@@ -454,6 +454,7 @@ class BidirectionalTalkApp {
       themeDarkBtn: document.getElementById('themeDarkBtn'),
       talkApiKeyInput: document.getElementById('talkApiKeyInput'),
       saveTalkApiKeyBtn: document.getElementById('saveTalkApiKeyBtn'),
+      apiKeySaveFeedback: document.getElementById('apiKeySaveFeedback'),
       historyActionsLabel: document.getElementById('historyActionsLabel'),
       copyLogBtn: document.getElementById('copyLogBtn'),
       exportLogBtn: document.getElementById('exportLogBtn'),
@@ -859,9 +860,28 @@ class BidirectionalTalkApp {
     this.el.themeDarkBtn.addEventListener('click', () => this.setTheme('dark'));
 
     this.el.saveTalkApiKeyBtn?.addEventListener('click', () => {
-      this.sharedSettings.apiKey = this.el.talkApiKeyInput.value.trim();
+      const nextKey = this.el.talkApiKeyInput.value.trim();
+      this.sharedSettings.apiKey = nextKey;
       this.saveSharedSettings();
       this.configureInterpreter();
+
+      // モーダル内で確実に分かる視覚フィードバック（ボタン変化＋緑バナー）
+      const btn = this.el.saveTalkApiKeyBtn;
+      if (btn) {
+        btn.classList.add('btn-saved');
+        btn.textContent = '✓ 保存済み';
+        clearTimeout(this._saveBtnTimer);
+        this._saveBtnTimer = setTimeout(() => {
+          btn.classList.remove('btn-saved');
+          btn.textContent = '保存';
+        }, 2000);
+      }
+      if (this.el.apiKeySaveFeedback) {
+        this.el.apiKeySaveFeedback.textContent = nextKey
+          ? '✓ APIキーを保存しました（Gemini AI通訳が有効です）'
+          : '✓ APIキーをクリアしました（デモモード動作）';
+        this.el.apiKeySaveFeedback.hidden = false;
+      }
       this.showToast(this.t('savedApiKey'));
     });
 

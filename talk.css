@@ -1243,6 +1243,27 @@ body[data-theme="dark"] .mic-self {
   color: var(--ink-muted);
 }
 
+.save-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #059669;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+body[data-theme="dark"] .save-feedback {
+  color: #34d399;
+}
+
+.btn-saved {
+  background: #10b981 !important;
+  color: #ffffff !important;
+}
+
 .inline-actions {
   display: flex;
   flex-wrap: wrap;
