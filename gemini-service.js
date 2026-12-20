@@ -205,6 +205,8 @@ export const CONVERSATION_TONES = {
 export class ChurchInterpreterService {
   constructor() {
     this.apiKey = '';
+    this.proxyMode = false;
+    this.tenantSlug = '';
     this.model = 'gemini-3.5-flash-lite';
     this.resolvedModel = '';
     this.cachedAvailableModels = null;
@@ -226,6 +228,8 @@ export class ChurchInterpreterService {
 
   configure({
     apiKey,
+    proxyMode,
+    tenantSlug,
     model,
     sceneMode,
     sourceLang,
@@ -234,6 +238,8 @@ export class ChurchInterpreterService {
     feedbackRules,
     correctionExamples,
   }) {
+    if (typeof proxyMode === 'boolean') this.proxyMode = proxyMode;
+    if (typeof tenantSlug === 'string') this.tenantSlug = tenantSlug.trim();
     if (typeof apiKey === 'string') {
       const trimmed = apiKey.trim();
       if (trimmed !== this.apiKey) {
@@ -257,7 +263,7 @@ export class ChurchInterpreterService {
   }
 
   hasApiKey() {
-    return Boolean(this.apiKey && this.client);
+    return Boolean((this.proxyMode && this.tenantSlug) || (this.apiKey && this.client));
   }
 
   getActiveModelName() {
@@ -666,6 +672,51 @@ Rules:
   }
 
   /**
+   * 2言語（langA / langB）の会話において、発話テキストがどちらの言語かを高速に自動判定する
+   */
+  detectSpokenLanguagePair(text, langA = 'ja', langB = 'en') {
+    const clean = (text || '').trim();
+    if (!clean || langA === langB) {
+      return { sourceLang: langA, targetLang: langB };
+    }
+
+    // 日本語が含まれるペアは文字種で高精度・0ms判定
+    if (langA === 'ja' || langB === 'ja') {
+      const jpMatches = clean.match(/[一-龠ぁ-んァ-ヶ]/g) || [];
+      const isJa = jpMatches.length >= 2 || (clean.length > 0 && jpMatches.length / clean.length >= 0.2);
+      const sourceLang = isJa ? 'ja' : (langA === 'ja' ? langB : langA);
+      const targetLang = sourceLang === langA ? langB : langA;
+      return { sourceLang, targetLang };
+    }
+
+    // ラテン文字同士のペア（en / pt / es / tl / id）の軽量スコアリング
+    const lower = ` ${clean.toLowerCase()} `;
+    const rules = {
+      pt: [/[ãõçêôáéíóú]/g, /\b(não|voce|você|obrigad[oa]|bom dia|boa tarde|tudo bem|com|para|uma|isso|muito|também|então|aqui)\b/g],
+      es: [/[ñ¿¡]/g, /\b(hola|gracias|buenos|buenas|por favor|qué|que|pero|como|cómo|para|con|una|muy|también|está|estoy|quiero)\b/g],
+      tl: [/\b(ang|mga|po|opo|hindi|salamat|kamusta|kumusta|naman|lang|kasi|talaga|dito|iyon|ako|ikaw|tayo|kami)\b/g],
+      id: [/\b(yang|tidak|saya|aku|kamu|anda|terima kasih|selamat|apa|ini|itu|dengan|untuk|dari|bisa|sudah|belum)\b/g],
+      en: [/\b(the|and|is|are|was|were|have|has|this|that|with|from|what|how|you|your|thank|please|hello|good|can|will|would)\b/g],
+    };
+
+    const score = (lang) => {
+      const pats = rules[lang] || [];
+      let pts = 0;
+      for (const re of pats) {
+        const m = lower.match(re);
+        if (m) pts += m.length;
+      }
+      return pts;
+    };
+
+    const scoreA = score(langA);
+    const scoreB = score(langB);
+    const sourceLang = scoreB > scoreA ? langB : langA;
+    const targetLang = sourceLang === langA ? langB : langA;
+    return { sourceLang, targetLang };
+  }
+
+  /**
    * ブラウザ直接SSEストリーミング + サーバー混雑 (503 high demand / 429) 時のマルチモデル自動フェイルオーバー
    */
   async streamWithBrowserSafeFallback(userInput, systemInstruction, onDelta) {
@@ -748,6 +799,10 @@ Rules:
       'gemini-3.1-flash-lite',
       'gemini-3.8-flash',
     ];
+
+    if (this.proxyMode && this.tenantSlug) {
+      return [...new Set(preferredOrder.filter(Boolean))];
+    }
 
     if (!this.cachedAvailableModels) {
       try {
@@ -870,6 +925,55 @@ Rules:
    */
   async streamViaCorsSafeSSE(modelId, userInput, systemInstruction, onDelta) {
     const cleanModel = modelId.replace(/^models\//, '');
+    if (this.proxyMode && this.tenantSlug) {
+      const proxyRes = await window.fetch('/api/gemini-proxy/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSlug: this.tenantSlug,
+          modelId: cleanModel,
+          userInput,
+          systemInstruction,
+        }),
+      });
+      if (!proxyRes.ok) {
+        const errJson = await proxyRes.json().catch(() => ({}));
+        const error = new Error(errJson?.error || `Proxy Error ${proxyRes.status}`);
+        error.status = proxyRes.status;
+        error.code = errJson?.code;
+        throw error;
+      }
+      if (!proxyRes.body) return '';
+      const reader = proxyRes.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let fullText = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed.startsWith('data:')) continue;
+          const jsonStr = trimmed.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          try {
+            const parsed = JSON.parse(jsonStr);
+            const parts = parsed?.candidates?.[0]?.content?.parts || [];
+            for (const p of parts) {
+              if (p.text) {
+                fullText += p.text;
+                onDelta(p.text);
+              }
+            }
+          } catch {}
+        }
+      }
+      return fullText.trim();
+    }
+
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       cleanModel
     )}:streamGenerateContent?alt=sse&key=${encodeURIComponent(this.apiKey)}`;
@@ -1138,45 +1242,61 @@ Rules:
     if (!cleanText || !this.hasApiKey()) return null;
 
     const cleanModel = (model || 'gemini-3.8-flash-lite-tts').replace(/^models\//, '');
-    const url = `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(this.apiKey)}`;
 
-    const body = {
-      model: cleanModel,
-      input: [
-        {
-          type: 'user_input',
-          content: [
+    let response;
+    if (this.proxyMode && this.tenantSlug) {
+      response = await window.fetch('/api/gemini-proxy/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantSlug: this.tenantSlug,
+          text: cleanText,
+          model: cleanModel,
+          voice: voice || 'Kore',
+          style: style || 'calm, warm, and reverent tone suitable for a church service',
+        }),
+      });
+    } else {
+      const url = `https://generativelanguage.googleapis.com/v1beta/interactions?key=${encodeURIComponent(this.apiKey)}`;
+
+      const body = {
+        model: cleanModel,
+        input: [
+          {
+            type: 'user_input',
+            content: [
+              {
+                type: 'text',
+                text: cleanText,
+                annotations: [
+                  {
+                    type: 'speech_metadata',
+                    style: style || 'calm, warm, and reverent tone suitable for a church service',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        response_format: {
+          type: 'audio',
+        },
+        generation_config: {
+          speech_config: [
             {
-              type: 'text',
-              text: cleanText,
-              annotations: [
-                {
-                  type: 'speech_metadata',
-                  style: style || 'calm, warm, and reverent tone suitable for a church service',
-                },
-              ],
+              voice: voice || 'Kore',
             },
           ],
         },
-      ],
-      response_format: {
-        type: 'audio',
-      },
-      generation_config: {
-        speech_config: [
-          {
-            voice: voice || 'Kore',
-          },
-        ],
-      },
-      store: false,
-    };
+        store: false,
+      };
 
-    const response = await window.fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+      response = await window.fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    }
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');

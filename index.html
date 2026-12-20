@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Voxio Talk</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-  <link rel="stylesheet" href="./talk.css?v=7" />
+  <link rel="stylesheet" href="./talk.css?v=9" />
   <script src="./mqtt.min.js"></script>
   <script src="./qr-generator.js"></script>
   <script type="importmap">
@@ -93,11 +93,12 @@
 
     <div id="messagesList" class="messages-list" aria-live="polite"></div>
 
-    <!-- 音声認識中のリアルタイムプレビュー -->
+    <!-- 音声認識中のリアルタイムプレビュー ＋ 任意のタイミングで即通訳ボタン -->
     <div id="interimBubble" class="interim-bubble" hidden>
       <span class="interim-wave" aria-hidden="true"><span></span><span></span><span></span></span>
       <span class="interim-badge" id="interimSpeakerBadge">Listening</span>
-      <span id="interimText"></span>
+      <span id="interimText" class="interim-text"></span>
+      <button type="button" id="translateNowBtn" class="btn-translate-now" title="話している途中の内容を今すぐ通訳します">今すぐ通訳</button>
     </div>
   </main>
 
@@ -154,27 +155,32 @@
       </div>
     </div>
 
-    <!-- 1端末対面モード：2つの丸型マイクボタン -->
-    <div id="faceControls" class="mic-stage">
+    <!-- 1端末対面モード：左(自分) / 中央(自動ハンズフリー) / 右(相手) -->
+    <div id="faceControls" class="mic-stage mic-stage-face">
       <div class="mic-slot">
-        <button type="button" id="faceMicSelfBtn" class="mic-circle mic-self" aria-pressed="false" aria-label="自分の言語で話す">
+        <button type="button" id="faceMicSelfBtn" class="mic-circle mic-sm mic-self" aria-pressed="false" aria-label="自分の言語で連続取得">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <span class="mic-caption" id="faceMicSelfLabel">日本語</span>
       </div>
 
-      <div class="mic-center-slot">
-        <button type="button" id="toggleKeyboardFaceBtn" class="sub-circle" aria-pressed="false" title="キーボード入力">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
+      <div class="mic-slot">
+        <button type="button" id="faceMicAutoBtn" class="mic-circle mic-large mic-auto" aria-pressed="false" aria-label="ハンズフリー自動会話">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
+        <span class="mic-caption mic-caption-auto" id="faceMicAutoLabel">自動会話</span>
       </div>
 
       <div class="mic-slot">
-        <button type="button" id="faceMicPartnerBtn" class="mic-circle mic-partner" aria-pressed="false" aria-label="相手の言語で話す">
+        <button type="button" id="faceMicPartnerBtn" class="mic-circle mic-sm mic-partner" aria-pressed="false" aria-label="相手の言語で連続取得">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
         </button>
         <span class="mic-caption" id="faceMicPartnerLabel">English</span>
       </div>
+
+      <button type="button" id="toggleKeyboardFaceBtn" class="sub-circle sub-circle-kb" aria-pressed="false" title="キーボード入力">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M9 13h6"/></svg>
+      </button>
     </div>
 
     <!-- ルームモード：中央大型マイクボタン -->
@@ -320,6 +326,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="./talk.js?v=8"></script>
+  <script type="module" src="./talk.js?v=9"></script>
 </body>
 </html>

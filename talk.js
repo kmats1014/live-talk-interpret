@@ -412,6 +412,7 @@ class BidirectionalTalkApp {
       interimBubble: document.getElementById('interimBubble'),
       interimSpeakerBadge: document.getElementById('interimSpeakerBadge'),
       interimText: document.getElementById('interimText'),
+      translateNowBtn: document.getElementById('translateNowBtn'),
 
       textInputDrawer: document.getElementById('textInputDrawer'),
       unifiedTextForm: document.getElementById('unifiedTextForm'),
@@ -426,6 +427,8 @@ class BidirectionalTalkApp {
       faceControls: document.getElementById('faceControls'),
       faceMicSelfBtn: document.getElementById('faceMicSelfBtn'),
       faceMicSelfLabel: document.getElementById('faceMicSelfLabel'),
+      faceMicAutoBtn: document.getElementById('faceMicAutoBtn'),
+      faceMicAutoLabel: document.getElementById('faceMicAutoLabel'),
       faceMicPartnerBtn: document.getElementById('faceMicPartnerBtn'),
       faceMicPartnerLabel: document.getElementById('faceMicPartnerLabel'),
       toggleKeyboardFaceBtn: document.getElementById('toggleKeyboardFaceBtn'),
@@ -765,29 +768,46 @@ class BidirectionalTalkApp {
       this.handleUserInput(text, side);
     });
 
-    // ルームモードのマイク
+    // ルームモードのマイク（1回押したら停止を押すまでハンズフリー継続）
     this.el.roomMicBtn.addEventListener('click', () => {
-      if (this.isListening) {
-        this.stopSpeechRecognition();
+      if (this.continuousSessionActive) {
+        this.stopSpeechRecognition(true);
       } else {
         this.startSpeechRecognition('self');
       }
     });
 
-    // 1端末対面モードのマイク
+    // 1端末対面モードのマイク（左:自分 / 中央:自動ハンズフリー / 右:相手）
     this.el.faceMicSelfBtn?.addEventListener('click', () => {
-      if (this.isListening && this.listeningSide === 'self') {
-        this.stopSpeechRecognition();
+      if (this.continuousSessionActive && this.listeningSide === 'self') {
+        this.stopSpeechRecognition(true);
       } else {
         this.startSpeechRecognition('self');
+      }
+    });
+
+    this.el.faceMicAutoBtn?.addEventListener('click', () => {
+      if (this.continuousSessionActive && this.listeningSide === 'auto') {
+        this.stopSpeechRecognition(true);
+      } else {
+        this.startSpeechRecognition('auto');
       }
     });
 
     this.el.faceMicPartnerBtn?.addEventListener('click', () => {
-      if (this.isListening && this.listeningSide === 'partner') {
-        this.stopSpeechRecognition();
+      if (this.continuousSessionActive && this.listeningSide === 'partner') {
+        this.stopSpeechRecognition(true);
       } else {
         this.startSpeechRecognition('partner');
+      }
+    });
+
+    // 任意のタイミングで今すぐ通訳（マイクは止めずに継続）
+    this.el.translateNowBtn?.addEventListener('click', () => {
+      if (!this.lastInterimText) return;
+      this.flushPendingInterim(this.listeningSide);
+      if (this.recognition) {
+        try { this.recognition.stop(); } catch {}
       }
     });
 
@@ -1198,8 +1218,18 @@ class BidirectionalTalkApp {
       return;
     }
 
-    // ホスト自身の発話（ルームモード または 1端末対面モード）
-    const isPartnerSide = this.talkMode === 'face' && side === 'partner';
+    // ホスト自身の発話（ルームモード または 1端末対面モード / 自動判定）
+    let resolvedSide = side;
+    if (this.talkMode === 'face' && side === 'auto') {
+      const detected = this.interpreter.detectSpokenLanguagePair(
+        cleanText,
+        this.talkSettings.myLang,
+        this.talkSettings.partnerLang
+      );
+      resolvedSide = detected.sourceLang === this.talkSettings.partnerLang ? 'partner' : 'self';
+    }
+
+    const isPartnerSide = this.talkMode === 'face' && resolvedSide === 'partner';
     const sourceLang = isPartnerSide ? this.talkSettings.partnerLang : this.talkSettings.myLang;
     const senderName = isPartnerSide
       ? (SUPPORTED_LANGUAGES[sourceLang]?.nameEn || 'Partner')
@@ -1552,6 +1582,23 @@ class BidirectionalTalkApp {
     this.stopSpeechRecognition(false);
     this.stopSpeaking();
 
+    this.continuousSessionActive = true;
+    this.isListening = true;
+    this.listeningSide = side;
+    this.consecutiveRecErrors = 0;
+    this.updateMicButtonUI();
+
+    this._launchRecognitionInstance(side);
+  }
+
+  _launchRecognitionInstance(side = 'self') {
+    if (!this.continuousSessionActive) return;
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) return;
+
+    clearTimeout(this.autoRestartTimer);
+    this.autoRestartTimer = null;
+
     const langCode =
       this.talkMode === 'face' && side === 'partner'
         ? this.talkSettings.partnerLang
@@ -1561,20 +1608,18 @@ class BidirectionalTalkApp {
 
     const rec = new SpeechRec();
     rec.lang = langInfo.speechLang;
-    // モバイルブラウザ(iOS Safari / Android Chrome)では continuous=false の方が確実に発話確定する
+    // モバイルでは1発話ごとに確実終了→自動再開ループでハンズフリー継続
     rec.continuous = !isMobile;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
     this.recognition = rec;
-    this.isListening = true;
-    this.listeningSide = side;
     this.lastInterimText = '';
     this.lastCommittedFinal = '';
-    this.updateMicButtonUI();
 
     rec.onresult = (event) => {
       if (this.isSpeaking) return; // ハウリング防止
+      this.consecutiveRecErrors = 0;
       let interim = '';
       let finalChunk = '';
 
@@ -1603,20 +1648,20 @@ class BidirectionalTalkApp {
       if (cleanInterim) {
         this.lastInterimText = cleanInterim;
         this.el.interimBubble.hidden = false;
-        this.el.interimSpeakerBadge.textContent = langInfo.code.toUpperCase();
+        this.el.interimSpeakerBadge.textContent = side === 'auto' ? 'AUTO' : langInfo.code.toUpperCase();
         this.el.interimText.textContent = cleanInterim;
         this.scrollToBottom();
 
-        // モバイル等で isFinal が発火しないまま無音が続いた場合の自動確定フォールバック
+        // 発話の区切り（1.5秒無音）で自動的に通訳へ回し、そのまま次の発話を継続待機
         clearTimeout(this.interimCommitTimer);
         this.interimCommitTimer = setTimeout(() => {
           if (this.lastInterimText) {
             this.flushPendingInterim(side);
-            if (isMobile && this.recognition) {
+            if (this.recognition) {
               try { this.recognition.stop(); } catch {}
             }
           }
-        }, 1800);
+        }, 1500);
       } else {
         this.el.interimBubble.hidden = true;
       }
@@ -1630,20 +1675,29 @@ class BidirectionalTalkApp {
       } else if (code === 'audio-capture') {
         this.showToast('マイクが検出できませんでした');
         this.stopSpeechRecognition(false);
-      } else if (code === 'network') {
-        this.showToast('音声認識のネットワークエラーが発生しました');
-        this.stopSpeechRecognition(true);
-      } else if (code === 'no-speech') {
-        this.showToast('音声が聞き取れませんでした。もう一度お試しください');
+      } else if (code === 'no-speech' || code === 'aborted') {
+        // 沈黙タイムアウトは正常なので継続ループに任せる
+      } else {
+        this.consecutiveRecErrors = (this.consecutiveRecErrors || 0) + 1;
+        if (this.consecutiveRecErrors >= 4) {
+          this.showToast('音声認識が中断されました。もう一度マイクを押してください');
+          this.stopSpeechRecognition(true);
+        }
       }
     };
 
     rec.onend = () => {
-      // iOS Safari等で isFinal を返さず終了した場合でも、認識中テキストを必ず通訳へ送る
       if (this.lastInterimText) {
         this.flushPendingInterim(side);
       }
-      if (this.isListening && !this.pausedMicForSpeech) {
+      // ハンズフリー継続中（かつ読み上げ一時停止でない）なら自動で再接続して待機を続ける
+      if (this.continuousSessionActive && !this.pausedMicForSpeech) {
+        this.autoRestartTimer = setTimeout(() => {
+          if (this.continuousSessionActive && !this.pausedMicForSpeech && !this.isSpeaking) {
+            this._launchRecognitionInstance(side);
+          }
+        }, 260);
+      } else if (!this.pausedMicForSpeech) {
         this.isListening = false;
         this.el.interimBubble.hidden = true;
         this.updateMicButtonUI();
@@ -1653,16 +1707,24 @@ class BidirectionalTalkApp {
     try {
       rec.start();
     } catch {
-      this.showToast('音声認識を開始できませんでした');
-      this.stopSpeechRecognition(false);
+      if (this.continuousSessionActive) {
+        this.autoRestartTimer = setTimeout(() => {
+          if (this.continuousSessionActive && !this.pausedMicForSpeech) {
+            this._launchRecognitionInstance(side);
+          }
+        }, 500);
+      }
     }
   }
 
   stopSpeechRecognition(commitPending = true) {
     const prevSide = this.listeningSide;
+    this.continuousSessionActive = false;
     this.isListening = false;
     this.pausedMicForSpeech = false;
     this.resumeMicSide = null;
+    clearTimeout(this.autoRestartTimer);
+    this.autoRestartTimer = null;
     if (this.recognition) {
       try {
         this.recognition.onend = null;
@@ -1681,9 +1743,10 @@ class BidirectionalTalkApp {
   }
 
   pauseMicDuringSpeech() {
-    if (!this.isListening) return;
+    if (!this.continuousSessionActive) return;
     this.pausedMicForSpeech = true;
     this.resumeMicSide = this.listeningSide;
+    clearTimeout(this.autoRestartTimer);
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -1696,21 +1759,28 @@ class BidirectionalTalkApp {
     const side = this.resumeMicSide || 'self';
     this.pausedMicForSpeech = false;
     this.resumeMicSide = null;
-    if (this.isListening) {
-      this.startSpeechRecognition(side);
+    if (this.continuousSessionActive) {
+      this._launchRecognitionInstance(side);
     }
   }
 
   updateMicButtonUI() {
-    const activeRoom = this.isListening && this.talkMode === 'room';
+    const activeRoom = this.continuousSessionActive && this.talkMode === 'room';
     this.el.roomMicBtn.classList.toggle('is-listening', activeRoom);
     this.el.roomMicBtn.setAttribute('aria-pressed', String(activeRoom));
     this.el.roomMicLabel.textContent = activeRoom ? this.t('listening') : this.t('tapSpeak');
 
-    const activeSelf = this.isListening && this.talkMode === 'face' && this.listeningSide === 'self';
-    const activePartner = this.isListening && this.talkMode === 'face' && this.listeningSide === 'partner';
+    const activeSelf = this.continuousSessionActive && this.talkMode === 'face' && this.listeningSide === 'self';
+    const activeAuto = this.continuousSessionActive && this.talkMode === 'face' && this.listeningSide === 'auto';
+    const activePartner = this.continuousSessionActive && this.talkMode === 'face' && this.listeningSide === 'partner';
+
     this.el.faceMicSelfBtn?.classList.toggle('is-listening', activeSelf);
     this.el.faceMicSelfBtn?.setAttribute('aria-pressed', String(activeSelf));
+    this.el.faceMicAutoBtn?.classList.toggle('is-listening', activeAuto);
+    this.el.faceMicAutoBtn?.setAttribute('aria-pressed', String(activeAuto));
+    if (this.el.faceMicAutoLabel) {
+      this.el.faceMicAutoLabel.textContent = activeAuto ? '聴き取り中…' : '自動会話';
+    }
     this.el.faceMicPartnerBtn?.classList.toggle('is-listening', activePartner);
     this.el.faceMicPartnerBtn?.setAttribute('aria-pressed', String(activePartner));
   }

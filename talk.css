@@ -642,6 +642,32 @@ body[data-talk-mode="room"] .face-only {
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--accent);
+  flex-shrink: 0;
+}
+
+.interim-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.btn-translate-now {
+  flex-shrink: 0;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, var(--voxio-blue) 0%, var(--voxio-teal) 100%);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.22);
+}
+
+.btn-translate-now:active {
+  transform: scale(0.95);
 }
 
 /* ==========================================================================
@@ -847,6 +873,44 @@ body[data-talk-mode="room"] .face-only {
 .mic-circle svg {
   width: 24px;
   height: 24px;
+}
+
+.mic-stage-face {
+  position: relative;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.sub-circle-kb {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-60%);
+  width: 36px;
+  height: 36px;
+}
+
+.mic-circle.mic-sm {
+  width: 50px;
+  height: 50px;
+}
+
+.mic-circle.mic-sm svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mic-auto {
+  background: linear-gradient(135deg, var(--voxio-blue) 0%, var(--voxio-teal) 100%);
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.32), 0 4px 12px rgba(13, 148, 136, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.mic-auto:hover {
+  filter: brightness(1.06);
+}
+
+.mic-caption-auto {
+  color: var(--ink-primary);
+  font-weight: 700;
 }
 
 .mic-circle.mic-large {
